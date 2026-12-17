@@ -1,6 +1,6 @@
 /* 매일만나 — 앱 껍데기를 저장해 두고 빠르게 여는 서비스 워커 */
-const V = 'rb-v8';
-const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'og.png'];
+const V = 'rb-v9';
+const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'og.png', 'admin.html', 'manifest-admin.webmanifest', 'icons/admin-icon-192.png', 'icons/admin-icon-512.png', 'icons/admin-apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

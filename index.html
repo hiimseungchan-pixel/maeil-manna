@@ -263,9 +263,11 @@ const LS = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e)
 const Q = new URLSearchParams(location.search);
 if (Q.get('t')) LS.set('rb_t', Q.get('t'));
 LS.set('rb_a', ''); LS.set('rb_mode', '');
-// 관리자 화면은 주소에 ?admin=키 가 있을 때만 열림 (기기에 기억하지 않음)
-let TOKEN = Q.get('t') || LS.get('rb_t'), ADMIN = Q.get('admin') || '';
-const APP_BASE = location.origin + location.pathname;
+// 관리자 전용 페이지(admin.html)에서는 관리자 키를 그 기기에 기억함. 일반 페이지에서는 ?admin=키 로만 열림
+const IS_ADMIN_PAGE = !!window.RB_ADMIN_PAGE;
+if (IS_ADMIN_PAGE && Q.get('admin')) { LS.set('rb_admin_key', Q.get('admin')); history.replaceState(null, '', location.pathname); }
+let TOKEN = IS_ADMIN_PAGE ? '' : (Q.get('t') || LS.get('rb_t')), ADMIN = IS_ADMIN_PAGE ? (Q.get('admin') || LS.get('rb_admin_key')) : (Q.get('admin') || '');
+const APP_BASE = location.origin + location.pathname.replace(/admin\.html$/, '');
 let PLAN = null, N = 0, ABBR = [];
 function setPlan(p) { PLAN = p; N = p.days.length; ABBR = p.books.map(b => [b[0], b[1]]).sort((a, b) => b[0].length - a[0].length); }
 try { const c = JSON.parse(LS.get('rb_plan') || 'null'); if (c && c.days) setPlan(c); } catch (e) {}
@@ -543,12 +545,21 @@ let AD = null, curRoom = null, popCell = null;
 async function loadAdmin(fn, ...args) {
   try {
     const d = await call(fn || 'apiAdmin', ADMIN, ...args);
-    if (d.error === 'denied') { app.innerHTML = '<div class="loading"><h1>관리자 주소가 아니에요</h1></div>'; return; }
+    if (d.error === 'denied') { if (IS_ADMIN_PAGE) { LS.set('rb_admin_key', ''); return adminGate(true); } app.innerHTML = '<div class="loading"><h1>관리자 주소가 아니에요</h1></div>'; return; }
     if (d.error) { toast(d.error); return; }
     skew = d.now - Date.now(); AD = d;
     if (!curRoom || !d.rooms.some(r => r.id === curRoom)) curRoom = d.rooms.length ? (d.rooms.find(r => r.status === 'running') || d.rooms[0]).id : 'new';
     renderAdmin();
   } catch (e) { toast('처리하지 못했어요: ' + (e && e.message || e)); }
+}
+
+function adminGate(wrong) {
+  document.body.classList.remove('adm'); app.classList.remove('adm-wrap');
+  app.innerHTML = `<div class="gate"><img class="gimg" src="icons/admin-icon-512.png" alt=""><h1>매일만나 관리자</h1>
+    <p>${wrong ? '관리자 키가 맞지 않아요.<br>다시 확인해 주세요.' : '관리자 키를 입력해 주세요.<br>이 기기에서는 한 번만 넣으면 돼요.'}</p>
+    <form id="af"><input id="ai" type="password" placeholder="관리자 키" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="primary">들어가기</button></form></div>`;
+  $('#af').onsubmit = e => { e.preventDefault(); const v = $('#ai').value.trim(); if (!v) return toast('관리자 키를 넣어 주세요');
+    ADMIN = v; LS.set('rb_admin_key', v); app.innerHTML = '<div class="loading">불러오는 중…</div>'; loadAdmin(); };
 }
 
 function renderAdmin() {
@@ -557,9 +568,11 @@ function renderAdmin() {
   const battle = AD.rooms.map(r => ({ id: r.id, name: r.name, status: r.status, weekAvg: r.weekAvg, totalAvg: r.totalAvg }));
   app.innerHTML = `<div class="top"><div><span class="room">관리자</span><h1>성경읽기 방 현황</h1></div><button id="csv">엑셀(CSV) 내보내기</button></div>
     ${AD.rooms.length ? `<section style="margin-top:18px">${battleHtml(battle, curRoom, false)}</section>` : ''}
-    <nav class="tabs" aria-label="방 선택">${tabs}</nav><div id="room"></div>`;
+    <nav class="tabs" aria-label="방 선택">${tabs}</nav><div id="room"></div>
+    ${IS_ADMIN_PAGE ? '<p style="text-align:center;margin-top:40px"><button class="guideb" id="aOut">이 기기에서 관리자 키 지우기</button></p>' : ''}`;
   app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { curRoom = b.dataset.r; renderAdmin(); });
   $('#csv').onclick = exportCsv;
+  const ao = $('#aOut'); if (ao) ao.onclick = () => { LS.set('rb_admin_key', ''); ADMIN = ''; adminGate(); toast('이 기기에서 관리자 키를 지웠어요'); };
   curRoom === 'new' ? renderNewRoom() : renderRoom(AD.rooms.find(r => r.id === curRoom));
 }
 
@@ -691,8 +704,8 @@ function bindInstall() {
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* 시작 */
-if (ADMIN) loadAdmin(); else if (TOKEN) loadMe(); else notFound();
-if (TOKEN && !Q.get('t') && !ADMIN) history.replaceState(null, '', '?t=' + TOKEN);
+if (IS_ADMIN_PAGE) { ADMIN ? loadAdmin() : adminGate(); } else if (ADMIN) loadAdmin(); else if (TOKEN) loadMe(); else notFound();
+if (!IS_ADMIN_PAGE && TOKEN && !Q.get('t') && !ADMIN) history.replaceState(null, '', '?t=' + TOKEN);
 setInterval(() => { if (ME && !$('#sheet').classList.contains('on') && !$('#panel').classList.contains('on') && !(document.activeElement && document.activeElement.id === 'hn')) renderMe(); }, 60000);
 }
 </script>
